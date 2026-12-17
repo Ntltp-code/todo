@@ -17,6 +17,7 @@
   const tabActive = document.getElementById('tabActive');
   const tabPending = document.getElementById('tabPending');
   const tabDone = document.getElementById('tabDone');
+  const tabAll = document.getElementById('tabAll');
   const addRow = document.getElementById('addRow');
   const newSummaryInput = document.getElementById('newSummary');
   const newRemindInput = document.getElementById('newRemindAt');
@@ -1155,6 +1156,7 @@
         if (page === 'today') return isTodayTask(t);
         if (page === 'done') return t.done;
         if (page === 'pending') return !t.done && t.pending;
+        if (page === 'all') return !t.done;
         return !t.done && !t.pending;
       })
       .filter(t => {
@@ -1194,6 +1196,8 @@
         ? 'Nothing overdue, due today or starred. Star a task (☆ in its window) to add it here, or see the To-do tab for everything else.'
         : page === 'active'
         ? (filterMode ? 'No tasks match this filter.' : 'Nothing on the list. Click + New Task (or press N) to add one.')
+        : page === 'all'
+          ? 'No open tasks. Click + New Task (or press N) to add one.'
         : page === 'pending'
           ? 'No pending tasks.'
           : 'No completed tasks yet.';
@@ -1279,13 +1283,13 @@
           categoryTag.textContent = item.category;
           categoryCell.appendChild(categoryTag);
         }
-        if (!item.done && item.pending && (page === 'active' || page === 'today')) {
+        if (!item.done && item.pending && (page === 'active' || page === 'today' || page === 'all')) {
           const sleepTag = document.createElement('span');
           sleepTag.className = 'category-tag sleep-tag';
           tagPieces(sleepTag, item.snoozeUntil ? ['\u263E Asleep till', toUKDateShort(item.snoozeUntil)] : ['\u23F8 Pending']);
           categoryCell.appendChild(sleepTag);
         }
-        if (!item.done && !item.pending && item.wokeUp && (page === 'active' || page === 'today')) {
+        if (!item.done && !item.pending && item.wokeUp && (page === 'active' || page === 'today' || page === 'all')) {
           const wokeTag = document.createElement('span');
           wokeTag.className = 'category-tag woke-tag';
           // words kept in pieces that don't break, so a narrow column wraps it as "Woke up / 24 Nov"
@@ -2097,13 +2101,15 @@
     const todayCount = todos.filter(isTodayTask).length;
     countLabel.textContent = page === 'today'
       ? todayCount + (todayCount === 1 ? ' item for today' : ' items for today')
+      : page === 'all'
+      ? (todos.length - completed) + ((todos.length - completed) === 1 ? ' open item' : ' open items')
       : page === 'active'
       ? remaining + (remaining === 1 ? ' item left' : ' items left')
       : page === 'pending'
         ? pendingCount + (pendingCount === 1 ? ' item pending' : ' items pending')
         : completed + (completed === 1 ? ' item completed' : ' items completed');
 
-    const canAdd = page === 'active' || page === 'today';
+    const canAdd = page === 'active' || page === 'today' || page === 'all';
     newTaskOverlay.classList.toggle('open', canAdd && addFormOpen);
     if (editingItem) {
       taskEditTitle.textContent = editingItem.text;
@@ -2146,6 +2152,7 @@
     document.getElementById('pendingTopCount').textContent = pendingCount;
     document.getElementById('tabActiveCount').textContent = openTasks.length - pendingCount;
     document.getElementById('tabDoneCount').textContent = todos.length - openTasks.length;
+    document.getElementById('tabAllCount').textContent = openTasks.length;
     document.getElementById('tabTodayCount').textContent = todos.filter(isTodayTask).length;
     document.getElementById('cardOverdueCount').textContent = overdueCount;
     document.getElementById('cardDueCount').textContent = dueTodayCount;
@@ -2168,7 +2175,8 @@
     tabActive.classList.toggle('active', page === 'active');
     tabPending.classList.toggle('active', page === 'pending');
     tabDone.classList.toggle('active', page === 'done');
-    [tabToday, tabActive, tabPending, tabDone].forEach(b => b.setAttribute('aria-selected', b.classList.contains('active') ? 'true' : 'false'));
+    tabAll.classList.toggle('active', page === 'all');
+    [tabToday, tabActive, tabPending, tabAll, tabDone].forEach(b => b.setAttribute('aria-selected', b.classList.contains('active') ? 'true' : 'false'));
     render();
   }
 
@@ -4193,7 +4201,7 @@
     if (document.querySelector('.modal-overlay.open, .new-task-overlay.open')) return;
     if (e.key === 'n') {
       e.preventDefault();
-      if (page !== 'active' && page !== 'today') setPage('active');
+      if (page !== 'active' && page !== 'today' && page !== 'all') setPage('active');
       newTaskBtn.click();
     }
     else if (e.key === '/') { e.preventDefault(); searchInput.focus(); }
@@ -4331,6 +4339,7 @@
   tabToday.addEventListener('click', () => setPage('today'));
   tabPending.addEventListener('click', () => setPage('pending'));
   tabDone.addEventListener('click', () => setPage('done'));
+  tabAll.addEventListener('click', () => setPage('all'));
   document.getElementById('staleTrigger').addEventListener('click', () => toggleFilter('stale'));
 
   function populateCategorySelect() {

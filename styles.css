@@ -3399,3 +3399,11 @@ body.layout-sage .notepad-link { position:static; order:5; align-self:flex-end; 
 li.item .cell.cell-category { white-space:normal; overflow:visible; text-overflow:clip; display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 li.item .cell-category .category-tag.woke-tag, li.item .cell-category .category-tag.sleep-tag { margin-left:0; white-space:normal; overflow:visible; text-overflow:clip; max-width:100%; line-height:1.25; overflow-wrap:anywhere; }
 .category-tag .tag-piece { white-space:nowrap; }
+
+/* v12.77: All tab (every open task) */
+body.layout-tropical.layout-colours #tabAll { --tab:#1F5FA8; }
+/* five tabs on a phone: a little tighter so Completed's count isn't cut off at the right edge */
+@media (max-width: 480px) {
+  .tabs-bar .tabs .tab { letter-spacing:0; padding-left:1px; padding-right:1px; }
+  .tabs-bar .tabs .tab-count { margin-left:2px; padding:0 4px; min-width:14px; }
+}
