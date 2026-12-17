@@ -675,7 +675,39 @@
 
   // Stamp each task that changed since the last save, so sync can tell which edit is newest.
   const savedFingerprints = new Map();
-  function fingerprint(t) { return JSON.stringify(Object.assign({}, t, { updatedAt: 0 })); }
+  // the reference number is left out, so giving a task one doesn't count as an update
+  function fingerprint(t) { return JSON.stringify(Object.assign({}, t, { updatedAt: 0, ref: 0 })); }
+
+  // v12.83: reference numbers, on Nick's list only. The day the task was created (DDMM) and a running count that
+  // never resets or reuses a number, e.g. 0801-042. Tasks without one get one in the order they were created.
+  const LIST_USER = (new URLSearchParams(location.search).get('u') || '').toLowerCase();
+  const TASK_REFS = LIST_USER === 'nick';
+  function assignRefs() {
+    if (!TASK_REFS) return false;
+    let max = 0;
+    todos.concat(archivedTasks || []).forEach(t => {
+      const m = /-(\d+)$/.exec(t.ref || '');
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    });
+    const missing = todos.filter(t => !t.ref).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const two = n => String(n).padStart(2, '0');
+    missing.forEach(t => {
+      max++;
+      const d = new Date(t.createdAt || Date.now());
+      t.ref = two(d.getDate()) + two(d.getMonth() + 1) + '-' + String(max).padStart(3, '0');
+    });
+    return missing.length > 0;
+  }
+  // the task window's title, with the reference in front on Nick's list
+  function setEditTitle(item, text) {
+    taskEditTitle.textContent = text;
+    if (TASK_REFS && item.ref) {
+      const r = document.createElement('span');
+      r.className = 'task-ref task-ref-title';
+      r.textContent = item.ref;
+      taskEditTitle.prepend(r);
+    }
+  }
   function stampUpdated() {
     const now = Date.now();
     todos.forEach(t => {
@@ -819,6 +851,7 @@
     if (!next) return;
     const copy = JSON.parse(JSON.stringify(item));
     copy.id = uid();
+    delete copy.ref;
     copy.done = false;
     copy.pending = false;
     copy.snoozeUntil = null;
@@ -911,6 +944,7 @@
       if (b) { const a = JSON.parse(b.value); if (Array.isArray(a)) assignedByOptions = a; }
       const ar = await storageGet(ARCHIVE_KEY);
       if (ar) { const a = JSON.parse(ar.value); if (Array.isArray(a)) archivedTasks = a; }
+      if (assignRefs()) save();
       populateCategorySelect(); renderCategoryList(); populateAssigneeChecklist(); renderAssigneeList(); populateAssignedBySelect(); renderAssignedByList();
       updateEncryptionUI();
       render();
@@ -1021,6 +1055,7 @@
     } catch (e) {
       // no archive yet
     }
+    if (assignRefs()) save();
     updateFooterStatus();
     populateCategorySelect();
     renderCategoryList();
@@ -1065,6 +1100,7 @@
     saveInFlight = true;
     try {
       localDataUpdatedAt = Date.now();
+      assignRefs();
       stampUpdated();
       await queuedStorageSet(STORAGE_KEY, JSON.stringify(todos));
       await queuedStorageSet(LOCAL_UPDATED_KEY, String(localDataUpdatedAt));
@@ -1131,6 +1167,7 @@
   }
 
   function render() {
+    assignRefs(); // a task just added shows its reference straight away (saved with the next save)
     listEl.innerHTML = '';
     const prevEditScroll = taskEditBody.scrollTop;
     taskEditBody.innerHTML = '';
@@ -1211,7 +1248,7 @@
       })
       .filter(t => {
         if (!searchTerm || keptOpen(t)) return true;
-        const hay = [t.text, t.summary, t.category, (t.assignees || []).join(' '), t.assignedTo, t.assignedBy,
+        const hay = [t.ref || '', t.text, t.summary, t.category, (t.assignees || []).join(' '), t.assignedTo, t.assignedBy,
           (t.subtasks || []).map(x => x.text).join(' ')].join(' ').toLowerCase();
         return searchTerm.split(/\s+/).every(w => hay.includes(w));
       })
@@ -1289,6 +1326,13 @@
 
         const taskText = document.createElement('div');
         taskText.className = 'task-text' + (item.priority === 'high' ? ' high-priority' : '');
+        if (TASK_REFS && item.ref) {
+          const refTag = document.createElement('span');
+          refTag.className = 'task-ref';
+          refTag.textContent = item.ref;
+          refTag.title = 'Reference: created ' + formatDate(item.createdAt);
+          taskText.appendChild(refTag);
+        }
         if (item.starred && !item.done) {
           const star = document.createElement('span');
           star.className = 'star-mark';
@@ -1510,7 +1554,7 @@
           editName.addEventListener('input', () => {
             item.text = editName.value;
             taskTextLabel.textContent = editName.value;
-            taskEditTitle.textContent = editName.value;
+            setEditTitle(item, editName.value);
             debouncedSave();
           });
 
@@ -2167,7 +2211,7 @@
     const canAdd = page === 'active' || page === 'today' || page === 'all';
     newTaskOverlay.classList.toggle('open', canAdd && addFormOpen);
     if (editingItem) {
-      taskEditTitle.textContent = editingItem.text;
+      setEditTitle(editingItem, editingItem.text);
       taskEditOverlay.classList.add('open');
       if (lastEditedId === editingItem.id) taskEditBody.scrollTop = prevEditScroll;
       lastEditedId = editingItem.id;
@@ -3465,6 +3509,7 @@
   function exportCompleted() {
     const completedItems = todos.filter(t => t.done);
     const headers = ['Task', 'Summary', 'Priority', 'Category', 'Assigned To', 'Assigned By', 'Created', 'Due', 'Completed', 'Subtasks'];
+    if (TASK_REFS) headers.push('Ref');
     const rows = completedItems.map(item => [
       item.text,
       item.summary || '',
@@ -3476,7 +3521,7 @@
       toISODate(item.dueDate),
       toISODate(item.completedAt),
       summarizeSubtasks(item)
-    ]);
+    ].concat(TASK_REFS ? [item.ref || ''] : []));
 
     downloadCsv(headers, rows, 'completed-tasks-' + todayDateString() + '.csv');
     hasExportedThisSession = true;
@@ -3487,6 +3532,7 @@
 
   function exportAllTasks() {
     const headers = ['Task', 'Summary', 'Status', 'Priority', 'Category', 'Assigned To', 'Assigned By', 'Created', 'Due', 'Completed', 'Subtasks', 'Waiting On', 'Repeat', 'Starred', 'Remind At'];
+    if (TASK_REFS) headers.push('Ref');
     const rows = todos.map(item => [
       item.text,
       item.summary || '',
@@ -3503,7 +3549,7 @@
       item.repeat || '',
       item.starred ? 'yes' : '',
       item.remindAt || ''
-    ]);
+    ].concat(TASK_REFS ? [item.ref || ''] : []));
 
     downloadCsv(headers, rows, 'all-tasks-' + todayDateString() + '.csv');
     hasExportedThisSession = true;
