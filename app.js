@@ -285,6 +285,34 @@
     return formatDate(timestamp);
   }
 
+  // The date beside a subtask or note: click it to pick a different day (e.g. to log something done earlier).
+  // A labelled date with an invisible date box laid over it, as for "Sleep until…" (works on iPad too).
+  // The time of day is kept, so entries added on the same day stay in their order.
+  function buildEntryDate(sub, fallback, onChanged) {
+    const wrap = document.createElement('label');
+    wrap.className = 'subtask-date subtask-date-edit';
+    const shown = sub.createdAt || fallback;
+    wrap.title = 'Date added: ' + formatDate(shown) + '. Click to change it.';
+    const text = document.createElement('span');
+    text.textContent = formatDateDDMM(shown);
+    const box = document.createElement('input');
+    box.type = 'date';
+    box.value = toISODate(shown);
+    box.max = todayDateString();
+    box.setAttribute('aria-label', 'Change the date of this entry');
+    whenDatePicked(box, value => {
+      if (!value || value > box.max) { box.value = toISODate(shown); return; }
+      if (value === toISODate(shown)) return;
+      const p = value.split('-').map(Number);
+      const old = new Date(shown || Date.now());
+      sub.createdAt = new Date(p[0], p[1] - 1, p[2], old.getHours(), old.getMinutes(), old.getSeconds()).getTime();
+      onChanged();
+    });
+    wrap.appendChild(text);
+    wrap.appendChild(box);
+    return wrap;
+  }
+
   function formatFooterTimestamp(timestamp) {
     if (!timestamp) return 'never';
     const d = new Date(timestamp);
@@ -1765,10 +1793,11 @@
               });
             });
 
-            const subDate = document.createElement('div');
-            subDate.className = 'subtask-date';
-            subDate.textContent = formatDateDDMM(sub.createdAt || item.createdAt);
-            subDate.title = 'Date created';
+            const subDate = buildEntryDate(sub, item.createdAt, () => {
+              save();
+              render();
+              showToast('Date changed to ' + formatDate(sub.createdAt) + '.');
+            });
 
             const isConfirming = confirmingSubtaskDelete.has(sub.id);
 
@@ -2834,10 +2863,7 @@
       const subRow = document.createElement('div');
       subRow.className = 'subtask-item' + (sub.done ? ' done' : '') + (isNote ? ' note-entry' : '');
 
-      const subDate = document.createElement('div');
-      subDate.className = 'subtask-date';
-      subDate.textContent = formatDateDDMM(sub.createdAt);
-      subDate.title = 'Date created';
+      const subDate = buildEntryDate(sub, Date.now(), renderNewEntries);
 
       const subBox = document.createElement('div');
       if (isNote) {
