@@ -1141,21 +1141,24 @@
       name: (a, b) => String(a.text || '').toLowerCase().localeCompare(String(b.text || '').toLowerCase())
     };
     const todayStr = todayDateString();
+    // the task open in its window stays on screen while you work on it, even once an edit means it no longer
+    // matches the filter or search (adding a note to an "Untouched 14d+" task used to close it straight away)
+    const keptOpen = t => expandedIds.has(t.id);
     const visible = todos
       .filter(t => {
         // Overdue/Due Today filters match by date alone, including tasks that
         // are currently pending or sleeping - being asleep doesn't make a
         // task any less overdue, so it shouldn't be hidden from this view.
-        if (page === 'active' && filterMode === 'dueToday') return !t.done && t.dueDate === todayStr;
-        if (page === 'active' && filterMode === 'overdue') return !t.done && isPastDue(t.dueDate);
-        if (page === 'active' && filterMode === 'stale') return isStale(t);
+        if (page === 'active' && filterMode === 'dueToday') return !t.done && (t.dueDate === todayStr || keptOpen(t));
+        if (page === 'active' && filterMode === 'overdue') return !t.done && (isPastDue(t.dueDate) || keptOpen(t));
+        if (page === 'active' && filterMode === 'stale') return isStale(t) || (keptOpen(t) && !t.done && !t.pending);
         if (page === 'today') return isTodayTask(t);
         if (page === 'done') return t.done;
         if (page === 'pending') return !t.done && t.pending;
         return !t.done && !t.pending;
       })
       .filter(t => {
-        if (!searchTerm) return true;
+        if (!searchTerm || keptOpen(t)) return true;
         const hay = [t.text, t.summary, t.category, (t.assignees || []).join(' '), t.assignedTo, t.assignedBy,
           (t.subtasks || []).map(x => x.text).join(' ')].join(' ').toLowerCase();
         return searchTerm.split(/\s+/).every(w => hay.includes(w));
