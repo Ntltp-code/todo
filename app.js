@@ -379,8 +379,11 @@
           t.wokeUp = true;
           t.wokeAt = todayStr;
           changed = true;
-        } else if (!stillSleeping && t.dueDate && t.dueDate <= todayStr) {
+        } else if (!stillSleeping && t.dueDate && t.dueDate <= todayStr &&
+                   !(t.pendingSince && t.dueDate <= toISODate(t.pendingSince))) {
           // No active sleep timer - fall back to the normal due-date wake check.
+          // v12.84: only when the due date arrives while the task is in Pending. A task that was already due or
+          // overdue when it was moved to Pending was put there on purpose, so it stays.
           t.pending = false;
           changed = true;
         }
