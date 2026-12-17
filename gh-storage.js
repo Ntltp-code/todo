@@ -211,6 +211,22 @@
 
   // messages between account holders: one shared file, <dir>/messages.json (plain, not encrypted)
   // { messages: [{ id, from, to, text, sentAt, about?: {id, text}, readAt?, deletedBy?: [user ids] }] }
+  // Sizes for Settings -> Storage: each file in the data folder now, and the whole store including its saved history
+  GH.storageInfo = async function () {
+    var c = cfg();
+    if (!c.repo) throw new Error('not connected');
+    var base = 'https://api.github.com/repos/' + c.repo;
+    var r1 = await fetch(base + '/contents/' + c.dir + '?ref=' + encodeURIComponent(c.branch) + '&t=' + Date.now(), { headers: hdr(c), cache: 'no-store' });
+    if (!r1.ok) { var e = new Error('GitHub ' + r1.status); e.status = r1.status; throw e; }
+    var files = (await r1.json()).filter(function (f) { return f.type === 'file'; }).map(function (f) { return { name: f.name, size: f.size }; });
+    var history = null;
+    try {
+      var r2 = await fetch(base + '?t=' + Date.now(), { headers: hdr(c), cache: 'no-store' });
+      if (r2.ok) history = (await r2.json()).size * 1024;
+    } catch (err) {}
+    return { files: files, history: history };
+  };
+
   GH.readMessages = async function () {
     var f = await GH.getFile('messages.json');
     return (f && f.data && Array.isArray(f.data.messages)) ? f.data.messages : [];

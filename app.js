@@ -4715,6 +4715,62 @@
       section.classList.toggle('open');
     });
   });
+  // Settings -> Storage: each person's list (plus their archive), messages, the total, and the saved history
+  function formatBytes(n) {
+    if (n < 1024) return n + ' bytes';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+    return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  }
+  async function loadStorage() {
+    const box = document.getElementById('storageTable');
+    const gh = window.TodoGH;
+    if (!gh || !gh.storageInfo || !gh.cfg().repo) {
+      box.innerHTML = '<p class="settings-hint">This list isn\'t connected to the online store, so it is only kept on this device.</p>';
+      return;
+    }
+    box.innerHTML = '<p class="settings-hint">Checking&hellip;</p>';
+    let info;
+    try { info = await gh.storageInfo(); }
+    catch (err) {
+      box.innerHTML = '<p class="settings-hint">Couldn\'t reach the online store just now (' + escapeHtml(err.message) + '). Try again in a moment.</p>';
+      return;
+    }
+    const users = (window.TODO_CONFIG && TODO_CONFIG.users) || [];
+    const rows = users.map(u => ({ name: u.name || u.id, list: 0, archive: 0, id: u.id }));
+    const rowFor = id => {
+      let r = rows.find(x => x.id === id);
+      if (!r) { r = { name: id.charAt(0).toUpperCase() + id.slice(1), list: 0, archive: 0, id }; rows.push(r); }
+      return r;
+    };
+    let messages = 0, other = 0;
+    info.files.forEach(f => {
+      let m;
+      if (f.name === 'messages.json') messages += f.size;
+      else if ((m = f.name.match(/^(.+)-archive\.json$/))) rowFor(m[1]).archive += f.size;
+      else if (f.name === 'users.json' || !(m = f.name.match(/^(.+)\.json$/))) other += f.size;
+      else rowFor(m[1]).list += f.size;
+    });
+    const total = info.files.reduce((s, f) => s + f.size, 0);
+    const line = (label, size, note, cls) => '<div class="storage-row' + (cls ? ' ' + cls : '') + '"><span>' + escapeHtml(label) +
+      (note ? ' <small>' + escapeHtml(note) + '</small>' : '') + '</span><span>' + formatBytes(size) + '</span></div>';
+    let html = '';
+    rows.sort((a, b) => (b.list + b.archive) - (a.list + a.archive)).forEach(r => {
+      html += line(r.name, r.list + r.archive, r.archive ? 'includes ' + formatBytes(r.archive) + ' archived' : '');
+    });
+    html += line('Messages', messages);
+    if (other) html += line('Other settings', other);
+    html += line('Total in use now', total, '', 'storage-total');
+    if (info.history != null) {
+      html += line('Including saved history', Math.max(info.history, total), 'every earlier version is kept', 'storage-history');
+    }
+    box.innerHTML = html;
+  }
+  document.getElementById('storageHeader').addEventListener('click', () => {
+    if (document.getElementById('storageHeader').closest('.accordion-section').classList.contains('open')) loadStorage();
+  });
+  document.getElementById('storageRefreshBtn').addEventListener('click', loadStorage);
+
   closeSettingsBtn.addEventListener('click', closeSettings);
   document.getElementById('closeSettingsBottomBtn').addEventListener('click', closeSettings);
   settingsOverlay.addEventListener('click', e => {

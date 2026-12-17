@@ -3413,3 +3413,11 @@ body.layout-tropical.layout-colours #tabAll { --tab:#1F5FA8; }
 .subtask-date-edit span { border-bottom:1px dotted transparent; }
 .subtask-date-edit:hover span, .subtask-date-edit:focus-within span { color:var(--ink); border-bottom-color:var(--ink-muted); }
 .subtask-date-edit input[type="date"] { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; border:0; opacity:0; cursor:pointer; font-size:16px; }
+
+/* v12.79: Settings -> Storage */
+.storage-table { margin:6px 0 10px; }
+.storage-row { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:6px 2px; border-bottom:1px solid var(--line, rgba(127,127,127,.25)); font-size:14px; }
+.storage-row > span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.storage-row small { color:var(--ink-muted); font-size:12px; }
+.storage-row.storage-total { font-weight:700; border-bottom:0; border-top:2px solid var(--ink-muted); margin-top:2px; }
+.storage-row.storage-history { color:var(--ink-muted); border-bottom:0; }

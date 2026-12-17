@@ -10,9 +10,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v=12.78">
-<script src="config.js?v=12.78"></script>
-<script src="auth-gate.js?v=12.78"></script>
+<link rel="stylesheet" href="styles.css?v=12.79">
+<script src="config.js?v=12.79"></script>
+<script src="auth-gate.js?v=12.79"></script>
 </head>
 <body>
 <script>
@@ -262,7 +262,7 @@
 <div class="modal-overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-label="Settings">
   <div class="modal">
     <div class="modal-header">
-      <h2>Settings <span class="settings-version">v12.78</span></h2>
+      <h2>Settings <span class="settings-version">v12.79</span></h2>
       <button id="closeSettingsBtn" class="modal-close" aria-label="Close" type="button">&#10005;</button>
     </div>
 
@@ -470,6 +470,18 @@
     </div>
 
     <div class="accordion-section">
+      <button class="accordion-header" type="button" data-target="storageContent" id="storageHeader">
+        <span>Storage</span>
+        <span class="accordion-arrow">&#9656;</span>
+      </button>
+      <div class="accordion-content" id="storageContent">
+        <p class="settings-hint">How much space each person's list takes up in the shared online store, and the total.</p>
+        <div id="storageTable" class="storage-table"></div>
+        <button id="storageRefreshBtn" class="export-all-btn report-btn" type="button">Check again</button>
+      </div>
+    </div>
+
+    <div class="accordion-section">
       <button class="accordion-header" type="button" data-target="remindersContent">
         <span>Reminders</span>
         <span class="accordion-arrow">&#9656;</span>
@@ -556,6 +568,7 @@
       </button>
       <div class="accordion-content" id="changelogContent">
         <ul class="changelog-list">
+          <li><span class="changelog-version">v12.79</span> New Storage section in Settings (under Data) showing how much space each person's list takes up, and the total.</li>
           <li><span class="changelog-version">v12.78</span> The date beside each subtask and note can now be changed: click it and pick a day (today or earlier), for example to log something that happened earlier.</li>
           <li><span class="changelog-version">v12.77</span> New All tab: every open task in one list (To-do and Pending together), with Pending and sleeping tasks still marked.</li>
           <li><span class="changelog-version">v12.76</span> The Untouched filter now shows open tasks nobody has changed in 7 or more days (was 14), and is labelled "Untouched 7d+".</li>
@@ -854,8 +867,8 @@
 
 <script>/* secret boxes are plain text boxes drawn as dots, so browsers never offer to "save a password"; a browser that cannot draw the dots gets a real password box instead */
 document.querySelectorAll("input.masked").forEach(function (i) { var s = ""; try { s = getComputedStyle(i).webkitTextSecurity || ""; } catch (e) {} if (s !== "disc") i.type = "password"; });</script>
-<script src="gh-storage.js?v=12.78"></script>
-<script src="app.js?v=12.78"></script>
+<script src="gh-storage.js?v=12.79"></script>
+<script src="app.js?v=12.79"></script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}</script>
 </body>
 </html>
