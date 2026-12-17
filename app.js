@@ -257,6 +257,9 @@
     return !t.done && !(t.snoozeUntil && t.snoozeUntil > todayDateString()) && Date.now() - lastTouched(t) > STALE_DAYS * 86400000;
   }
   const STALE_PAGES = ['active', 'pending', 'all'];
+  // v12.82: filters that stay on the To-do, Pending or All tab you are on (Due today and Overdue always use To-do)
+  const TAB_FILTERS = ['stale', 'asleep'];
+  function isAsleep(t) { return !t.done && !!t.snoozeUntil && t.snoozeUntil > todayDateString(); }
   function onTab(t, p) { return p === 'pending' ? !t.done && !!t.pending : p === 'all' ? !t.done : !t.done && !t.pending; }
 
   // the earliest due date among a task's open subtasks that are due today or overdue (null if none)
@@ -1199,6 +1202,7 @@
         if (page === 'active' && filterMode === 'dueToday') return !t.done && (t.dueDate === todayStr || keptOpen(t));
         if (page === 'active' && filterMode === 'overdue') return !t.done && (isPastDue(t.dueDate) || keptOpen(t));
         if (filterMode === 'stale' && STALE_PAGES.includes(page)) return onTab(t, page) && (isUntouched(t) || keptOpen(t));
+        if (filterMode === 'asleep' && STALE_PAGES.includes(page)) return isAsleep(t) || (keptOpen(t) && !t.done);
         if (page === 'today') return isTodayTask(t);
         if (page === 'done') return t.done;
         if (page === 'pending') return !t.done && t.pending;
@@ -1215,9 +1219,9 @@
 
     const filterIndicator = document.getElementById('filterIndicator');
     const filterIndicatorText = document.getElementById('filterIndicatorText');
-    if (filterMode && (page === 'active' || (filterMode === 'stale' && STALE_PAGES.includes(page)))) {
+    if (filterMode && (page === 'active' || (TAB_FILTERS.includes(filterMode) && STALE_PAGES.includes(page)))) {
       filterIndicator.style.display = 'flex';
-      const filterNames = { dueToday: 'Due today', overdue: 'Overdue', stale: 'Not touched in ' + STALE_DAYS + '+ days' };
+      const filterNames = { dueToday: 'Due today', overdue: 'Overdue', stale: 'Not touched in ' + STALE_DAYS + '+ days', asleep: 'Asleep' };
       const where = filterMode === 'stale' && page === 'pending' ? ' in Pending' : filterMode === 'stale' && page === 'all' ? ' in All' : '';
       filterIndicatorText.textContent = 'Showing: ' + filterNames[filterMode] + where + ' (' + visible.length + ')';
     } else {
@@ -1229,6 +1233,7 @@
     document.getElementById('dueTodayTopTrigger').classList.toggle('filter-active', filterMode === 'dueToday');
     document.getElementById('overdueTopTrigger').classList.toggle('filter-active', filterMode === 'overdue');
     document.getElementById('staleTrigger').classList.toggle('filter-active', filterMode === 'stale');
+    document.getElementById('asleepTrigger').classList.toggle('filter-active', filterMode === 'asleep');
     // tell screen readers these are on/off switches
     document.querySelectorAll('.toolbar-chips .filter-trigger').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('filter-active') ? 'true' : 'false'));
 
@@ -2211,6 +2216,9 @@
     const staleCount = todos.filter(t => onTab(t, staleTab) && isUntouched(t)).length;
     document.getElementById('staleCount').textContent = staleCount;
     document.getElementById('staleTrigger').style.display = staleCount || filterMode === 'stale' ? '' : 'none';
+    const asleepCount = todos.filter(isAsleep).length;
+    document.getElementById('asleepCount').textContent = asleepCount;
+    document.getElementById('asleepTrigger').style.display = asleepCount || filterMode === 'asleep' ? '' : 'none';
 
     document.getElementById('dueTodayStat').classList.toggle('flash', dueTodayCount > 0);
     document.getElementById('overdueStat').classList.toggle('flash', overdueCount > 0);
@@ -2220,7 +2228,7 @@
 
   function setPage(next) {
     page = next;
-    if (page !== 'active' && !(filterMode === 'stale' && STALE_PAGES.includes(page))) filterMode = null;
+    if (page !== 'active' && !(TAB_FILTERS.includes(filterMode) && STALE_PAGES.includes(page))) filterMode = null;
     if (selectMode) exitSelectMode();
     tabToday.classList.toggle('active', page === 'today');
     tabActive.classList.toggle('active', page === 'active');
@@ -4342,7 +4350,7 @@
 
   function toggleFilter(mode) {
     filterMode = (filterMode === mode) ? null : mode;
-    setPage(mode === 'stale' && STALE_PAGES.includes(page) ? page : 'active');
+    setPage(TAB_FILTERS.includes(mode) && STALE_PAGES.includes(page) ? page : 'active');
   }
 
   document.getElementById('dueTodayStat').addEventListener('click', () => toggleFilter('dueToday'));
@@ -4389,6 +4397,7 @@
   tabDone.addEventListener('click', () => setPage('done'));
   tabAll.addEventListener('click', () => setPage('all'));
   document.getElementById('staleTrigger').addEventListener('click', () => toggleFilter('stale'));
+  document.getElementById('asleepTrigger').addEventListener('click', () => toggleFilter('asleep'));
 
   function populateCategorySelect() {
     const previousValue = categorySelect.value;
