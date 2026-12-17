@@ -244,7 +244,7 @@
     return formatDate(iso);
   }
 
-  const STALE_DAYS = 14;
+  const STALE_DAYS = 7;
   function isStale(t) {
     return !t.done && !t.pending && Date.now() - (t.updatedAt || t.createdAt || 0) > STALE_DAYS * 86400000;
   }
@@ -1142,7 +1142,7 @@
     };
     const todayStr = todayDateString();
     // the task open in its window stays on screen while you work on it, even once an edit means it no longer
-    // matches the filter or search (adding a note to an "Untouched 14d+" task used to close it straight away)
+    // matches the filter or search (adding a note to an "Untouched 7d+" task used to close it straight away)
     const keptOpen = t => expandedIds.has(t.id);
     const visible = todos
       .filter(t => {
