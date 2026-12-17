@@ -250,6 +250,15 @@
     return !t.done && !t.pending && Date.now() - (t.updatedAt || t.createdAt || 0) > STALE_DAYS * 86400000;
   }
 
+  // v12.80: the Untouched filter also works on the Pending and All tabs. Asleep tasks are left out there: they are
+  // meant to sit untouched until their wake-up date. On the To-do tab this matches isStale.
+  function lastTouched(t) { return t.updatedAt || t.createdAt || 0; }
+  function isUntouched(t) {
+    return !t.done && !(t.snoozeUntil && t.snoozeUntil > todayDateString()) && Date.now() - lastTouched(t) > STALE_DAYS * 86400000;
+  }
+  const STALE_PAGES = ['active', 'pending', 'all'];
+  function onTab(t, p) { return p === 'pending' ? !t.done && !!t.pending : p === 'all' ? !t.done : !t.done && !t.pending; }
+
   // the earliest due date among a task's open subtasks that are due today or overdue (null if none)
   function openSubtaskDue(t) {
     if (t.done) return null;
@@ -1108,6 +1117,13 @@
       const a = list.join(', ');
       return { key: a, label: a || 'Unassigned' };
     }
+    if (sortField === 'updated') {
+      const days = Math.floor((Date.now() - lastTouched(item)) / 86400000);
+      if (days >= 30) return { key: 'u30', label: 'Not touched in 30+ days' };
+      if (days >= 14) return { key: 'u14', label: 'Not touched in 14–29 days' };
+      if (days >= 7) return { key: 'u7', label: 'Not touched in 7–13 days' };
+      return { key: 'u0', label: 'Updated in the last 7 days' };
+    }
     return null;
   }
 
@@ -1167,7 +1183,9 @@
         if (!asB) return -1;
         return asA.localeCompare(asB);
       },
-      name: (a, b) => String(a.text || '').toLowerCase().localeCompare(String(b.text || '').toLowerCase())
+      name: (a, b) => String(a.text || '').toLowerCase().localeCompare(String(b.text || '').toLowerCase()),
+      // longest untouched first
+      updated: (a, b) => lastTouched(a) - lastTouched(b)
     };
     const todayStr = todayDateString();
     // the task open in its window stays on screen while you work on it, even once an edit means it no longer
@@ -1180,7 +1198,7 @@
         // task any less overdue, so it shouldn't be hidden from this view.
         if (page === 'active' && filterMode === 'dueToday') return !t.done && (t.dueDate === todayStr || keptOpen(t));
         if (page === 'active' && filterMode === 'overdue') return !t.done && (isPastDue(t.dueDate) || keptOpen(t));
-        if (page === 'active' && filterMode === 'stale') return isStale(t) || (keptOpen(t) && !t.done && !t.pending);
+        if (filterMode === 'stale' && STALE_PAGES.includes(page)) return onTab(t, page) && (isUntouched(t) || keptOpen(t));
         if (page === 'today') return isTodayTask(t);
         if (page === 'done') return t.done;
         if (page === 'pending') return !t.done && t.pending;
@@ -1197,10 +1215,11 @@
 
     const filterIndicator = document.getElementById('filterIndicator');
     const filterIndicatorText = document.getElementById('filterIndicatorText');
-    if (page === 'active' && filterMode) {
+    if (filterMode && (page === 'active' || (filterMode === 'stale' && STALE_PAGES.includes(page)))) {
       filterIndicator.style.display = 'flex';
       const filterNames = { dueToday: 'Due today', overdue: 'Overdue', stale: 'Not touched in ' + STALE_DAYS + '+ days' };
-      filterIndicatorText.textContent = 'Showing: ' + filterNames[filterMode] + ' (' + visible.length + ')';
+      const where = filterMode === 'stale' && page === 'pending' ? ' in Pending' : filterMode === 'stale' && page === 'all' ? ' in All' : '';
+      filterIndicatorText.textContent = 'Showing: ' + filterNames[filterMode] + where + ' (' + visible.length + ')';
     } else {
       filterIndicator.style.display = 'none';
     }
@@ -2186,7 +2205,8 @@
     document.getElementById('cardOverdueCount').textContent = overdueCount;
     document.getElementById('cardDueCount').textContent = dueTodayCount;
     document.getElementById('cardTodayCount').textContent = todos.filter(isTodayTask).length;
-    const staleCount = todos.filter(isStale).length;
+    const staleTab = STALE_PAGES.includes(page) ? page : 'active';
+    const staleCount = todos.filter(t => onTab(t, staleTab) && isUntouched(t)).length;
     document.getElementById('staleCount').textContent = staleCount;
     document.getElementById('staleTrigger').style.display = staleCount || filterMode === 'stale' ? '' : 'none';
 
@@ -2198,7 +2218,7 @@
 
   function setPage(next) {
     page = next;
-    if (page !== 'active') filterMode = null;
+    if (page !== 'active' && !(filterMode === 'stale' && STALE_PAGES.includes(page))) filterMode = null;
     if (selectMode) exitSelectMode();
     tabToday.classList.toggle('active', page === 'today');
     tabActive.classList.toggle('active', page === 'active');
@@ -4320,7 +4340,7 @@
 
   function toggleFilter(mode) {
     filterMode = (filterMode === mode) ? null : mode;
-    setPage('active');
+    setPage(mode === 'stale' && STALE_PAGES.includes(page) ? page : 'active');
   }
 
   document.getElementById('dueTodayStat').addEventListener('click', () => toggleFilter('dueToday'));
