@@ -1229,6 +1229,8 @@
     document.getElementById('dueTodayTopTrigger').classList.toggle('filter-active', filterMode === 'dueToday');
     document.getElementById('overdueTopTrigger').classList.toggle('filter-active', filterMode === 'overdue');
     document.getElementById('staleTrigger').classList.toggle('filter-active', filterMode === 'stale');
+    // tell screen readers these are on/off switches
+    document.querySelectorAll('.toolbar-chips .filter-trigger').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('filter-active') ? 'true' : 'false'));
 
     listHeader.style.display = visible.length === 0 ? 'none' : 'grid';
     listHeader.classList.toggle('grid-done', page === 'done');

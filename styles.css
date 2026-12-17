@@ -3421,3 +3421,22 @@ body.layout-tropical.layout-colours #tabAll { --tab:#1F5FA8; }
 .storage-row small { color:var(--ink-muted); font-size:12px; }
 .storage-row.storage-total { font-weight:700; border-bottom:0; border-top:2px solid var(--ink-muted); margin-top:2px; }
 .storage-row.storage-history { color:var(--ink-muted); border-bottom:0; }
+
+/* v12.81: the filter chips (Due today, Overdue, Untouched) all use the theme colour and look like on/off
+   switches: a hollow circle when off, a filled one when on. Doubled classes so this wins over each layout's own chip colours. */
+body .toolbar-chips .filter-trigger.filter-trigger {
+  display:inline-flex; align-items:center; gap:6px;
+  color:var(--accent-blue) !important; border:1.5px solid var(--accent-blue) !important;
+  background:color-mix(in srgb, var(--accent-blue) 8%, var(--paper)) !important; animation:none !important;
+}
+body .toolbar-chips .filter-trigger.filter-trigger::before {
+  content:''; flex:none; width:10px; height:10px; border-radius:50%; box-sizing:border-box;
+  border:2px solid currentColor; background:transparent;
+}
+body .toolbar-chips .filter-trigger.filter-trigger:hover { background:color-mix(in srgb, var(--accent-blue) 18%, var(--paper)) !important; }
+body .toolbar-chips .filter-trigger.filter-trigger span { color:inherit !important; }
+body .toolbar-chips .filter-trigger.filter-trigger.filter-active {
+  background:var(--accent-blue) !important; color:var(--paper) !important;
+}
+body .toolbar-chips .filter-trigger.filter-trigger.filter-active::before { background:currentColor; box-shadow:inset 0 0 0 2px var(--accent-blue); }
+body.theme-terminal .toolbar-chips .filter-trigger.filter-trigger.filter-active { color:#000 !important; }
