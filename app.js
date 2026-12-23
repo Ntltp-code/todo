@@ -4445,6 +4445,12 @@
   tabPending.addEventListener('click', () => setPage('pending'));
   tabDone.addEventListener('click', () => setPage('done'));
   tabAll.addEventListener('click', () => setPage('all'));
+  // v12.87: a tab's description shows while a mouse is over it. Goes by the pointer itself, not by what the device
+  // says it has, because touchscreen laptops can report having no mouse. Finger taps don't show it.
+  document.querySelectorAll('.tabs .tab').forEach(tab => {
+    tab.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') tab.classList.add('tip-on'); });
+    ['pointerleave', 'pointerdown', 'pointercancel'].forEach(t => tab.addEventListener(t, () => tab.classList.remove('tip-on')));
+  });
   document.getElementById('staleTrigger').addEventListener('click', () => toggleFilter('stale'));
   document.getElementById('asleepTrigger').addEventListener('click', () => toggleFilter('asleep'));
 
