@@ -3459,7 +3459,7 @@ body.theme-terminal .toolbar-chips .filter-trigger.filter-trigger.filter-active 
 @media (min-width: 900px) {
   body.layout-sage .tabs .tab { height:auto; min-height:44px; padding:8px 14px; align-items:stretch; justify-content:center; }
   body.layout-sage .tab-main { display:flex; justify-content:space-between; align-items:center; }
-  body.layout-sage .tab-sub { max-width:none; margin-top:1px; font-size:11.5px; text-align:left; white-space:nowrap; }
+  body.layout-sage .tab-sub { max-width:none; margin-top:1px; font-size:10.5px; text-align:left; white-space:nowrap; }
 }
 /* All is the narrowest tab: let its description use the tab's side padding so "Completed" fits */
 @media (max-width: 700px) {
@@ -3467,3 +3467,6 @@ body.theme-terminal .toolbar-chips .filter-trigger.filter-trigger.filter-active 
 }
 /* keep every tab name on the same line, however many lines its description takes */
 @media (max-width: 899px) { body[class*="layout-"] .tabs .tab { justify-content:flex-start; } }
+/* v12.86: All has the longest description; a little more width keeps it to two lines */
+@media (min-width: 701px) { #tabAll .tab-sub { max-width:116px; } }
+@media (min-width: 900px) { body.layout-sage #tabAll .tab-sub { max-width:none; } }
