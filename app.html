@@ -10,9 +10,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v=12.88">
-<script src="config.js?v=12.88"></script>
-<script src="auth-gate.js?v=12.88"></script>
+<link rel="stylesheet" href="styles.css?v=12.89">
+<script src="config.js?v=12.89"></script>
+<script src="auth-gate.js?v=12.89"></script>
 </head>
 <body>
 <script>
@@ -50,7 +50,10 @@
       <button id="lockBtn" class="lock-btn" aria-label="Lock" type="button" style="display:none;">&#128274;</button>
       <button id="settingsBtn" class="settings-btn" aria-label="Settings" type="button">&#9881;</button>
       <input type="search" id="searchInput" class="header-search" placeholder="Search..." autocomplete="off" aria-label="Search tasks, categories, people, notes">
-      <button type="button" class="notepad-link" id="notepadBtn" title="Open your Notepad">&#128221; Notepad</button>
+      <div class="top-links">
+        <button type="button" class="notepad-link" id="meetingsBtn" title="Your meetings and what to bring up at them" hidden>&#128101; Meetings</button>
+        <button type="button" class="notepad-link" id="notepadBtn" title="Open your Notepad">&#128221; Notepad</button>
+      </div>
 
       <h1 class="title-row">
         <svg class="title-logo" viewBox="0 0 160 220" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -264,7 +267,7 @@
 <div class="modal-overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-label="Settings">
   <div class="modal">
     <div class="modal-header">
-      <h2>Settings <span class="settings-version">v12.88</span></h2>
+      <h2>Settings <span class="settings-version">v12.89</span></h2>
       <button id="closeSettingsBtn" class="modal-close" aria-label="Close" type="button">&#10005;</button>
     </div>
 
@@ -570,6 +573,7 @@
       </button>
       <div class="accordion-content" id="changelogContent">
         <ul class="changelog-list">
+          <li><span class="changelog-version">v12.89</span> Nick's list: new Meetings window (link at the top). Keep a list of regular meetings and the subjects to bring up at each, tick them off, carry the rest over to the next meeting, or turn a subject into a task.</li>
           <li><span class="changelog-version">v12.88</span> To-do has a hover description too: "Active Tasks Ready To Work On".</li>
           <li><span class="changelog-version">v12.87</span> The descriptions of Today, Pending, All and Completed now appear when the mouse is over the tab, instead of always showing underneath.</li>
           <li><span class="changelog-version">v12.86</span> The descriptions under Pending and All now read "Awaiting Response" and "Every Task That Has Not Been Completed".</li>
@@ -801,6 +805,57 @@
 
 <div id="toastBox" class="toast" role="status" aria-live="polite"></div>
 
+<div class="modal-overlay" id="meetingsOverlay" role="dialog" aria-modal="true" aria-labelledby="meetingsHeading">
+  <div class="modal meetings-modal" id="meetingsWindow">
+    <div class="modal-header">
+      <h2 id="meetingsHeading">Meetings</h2>
+      <button id="closeMeetingsBtn" class="modal-close" aria-label="Close" type="button">&#10005;</button>
+    </div>
+    <div class="meetings-body">
+      <div class="meetings-side">
+        <form id="meetingAddForm" class="meeting-add">
+          <input type="text" id="meetingNewTitle" maxlength="120" lang="en-GB" autocomplete="off" placeholder="New meeting title" aria-label="New meeting title">
+          <button type="submit" class="meeting-btn">+ Add</button>
+        </form>
+        <div id="meetingList" class="meeting-list"></div>
+      </div>
+      <div class="meetings-main">
+        <p id="meetingNone" class="meeting-hint"></p>
+        <div id="meetingDetail" hidden>
+          <button type="button" class="meeting-back" id="meetingBack">&#8249; All meetings</button>
+          <input type="text" id="meetingTitle" class="meeting-title" maxlength="120" lang="en-GB" autocomplete="off" aria-label="Meeting title" title="Click to rename">
+          <div class="meeting-when">
+            <label>Next meeting <input type="date" id="meetingDate"></label>
+            <label>Repeats
+              <select id="meetingRepeat">
+                <option value="weekly">Weekly</option>
+                <option value="fortnightly">Every 2 weeks</option>
+                <option value="monthly">Monthly</option>
+                <option value="">Doesn't repeat</option>
+              </select>
+            </label>
+          </div>
+          <h3 class="meeting-sub">To bring up</h3>
+          <div id="subjectList"></div>
+          <form id="subjectAddForm" class="meeting-add">
+            <input type="text" id="subjectNew" maxlength="280" lang="en-GB" spellcheck="true" autocomplete="off" placeholder="Subject to bring up" aria-label="Subject to bring up">
+            <button type="submit" class="meeting-btn">+ Add</button>
+          </form>
+          <div class="meeting-actions">
+            <button type="button" class="meeting-btn meeting-next" id="meetingNext"></button>
+            <button type="button" class="meeting-btn meeting-delete" id="meetingDelete">Delete meeting</button>
+          </div>
+          <p id="meetingNextHint" class="meeting-hint"></p>
+          <details id="meetingPast" class="meeting-past"><summary id="meetingPastSummary"></summary><div id="meetingPastList"></div></details>
+        </div>
+      </div>
+    </div>
+    <div class="tw-resize tw-resize-right" data-resize="x" aria-hidden="true"></div>
+    <div class="tw-resize tw-resize-bottom" data-resize="y" aria-hidden="true"></div>
+    <div class="tw-resize tw-resize-corner" data-resize="xy" tabindex="0" role="button" aria-label="Resize window: drag, or use the arrow keys. Double-click or press Delete to reset." title="Drag to resize. Double-click to reset."></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="notepadOverlay" role="dialog" aria-modal="true" aria-labelledby="notepadHeading">
   <div class="modal notepad-modal">
     <div class="modal-header">
@@ -878,8 +933,8 @@
 
 <script>/* secret boxes are plain text boxes drawn as dots, so browsers never offer to "save a password"; a browser that cannot draw the dots gets a real password box instead */
 document.querySelectorAll("input.masked").forEach(function (i) { var s = ""; try { s = getComputedStyle(i).webkitTextSecurity || ""; } catch (e) {} if (s !== "disc") i.type = "password"; });</script>
-<script src="gh-storage.js?v=12.88"></script>
-<script src="app.js?v=12.88"></script>
+<script src="gh-storage.js?v=12.89"></script>
+<script src="app.js?v=12.89"></script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}</script>
 </body>
 </html>

@@ -4281,8 +4281,360 @@
   window.addEventListener('focus', () => loadMessages(false));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadMessages(false); });
 
+  // ---------- Meetings: regular meetings and the subjects to raise at them (users in config.js meetingsUsers) ----------
+  // One synced list holds both kinds of item, { kind:'meeting' } and { kind:'subject', meetingId }, each with its own id,
+  // so subjects added to the same meeting on two devices are both kept when the lists are merged.
+  const MEETINGS_KEY = STORAGE_PREFIX + 'meetings';
+  const meetingsOn = ((window.TODO_CONFIG && TODO_CONFIG.meetingsUsers) || []).includes(LIST_USER);
+  const meetingsOverlay = document.getElementById('meetingsOverlay');
+  const meetingsWindow = document.getElementById('meetingsWindow');
+  const meetingTitle = document.getElementById('meetingTitle');
+  const meetingDate = document.getElementById('meetingDate');
+  const meetingRepeat = document.getElementById('meetingRepeat');
+  const subjectNew = document.getElementById('subjectNew');
+  let meetingItems = [];
+  let openMeetingId = null;
+  let editingSubjectId = null;
+  let meetingsChain = Promise.resolve();
+  makeResizable(meetingsWindow, 'meetingswin', 480, 380);
+
+  async function readMeetings() {
+    // straight from storage: storageGet turns a failed read into "nothing saved"
+    const r = hasPlatformStorage ? await window.storage.get(MEETINGS_KEY, false) : await storageGet(MEETINGS_KEY);
+    const a = r && r.value ? JSON.parse(r.value) : [];
+    if (!Array.isArray(a)) throw new Error('unexpected meetings data');
+    return a;
+  }
+  // Every change starts from the latest saved list (another device's changes may just have arrived), one at a time.
+  // If the list can't be read, nothing is written, so it can't be replaced with an empty one.
+  function changeMeetings(change) {
+    meetingsChain = meetingsChain.then(async () => {
+      const list = await readMeetings();
+      meetingItems = change(list) || list;
+      await queuedStorageSet(MEETINGS_KEY, JSON.stringify(meetingItems));
+      renderMeetings();
+      return true;
+    }).catch(() => { showToast('That change to Meetings couldn\'t be saved. Please try again.'); return false; });
+    return meetingsChain;
+  }
+  function changeMeetingItem(id, values) {
+    return changeMeetings(list => {
+      const x = list.find(i => i.id === id);
+      if (x) Object.assign(x, values, { updatedAt: Date.now() });
+    });
+  }
+
+  const meetingById = id => meetingItems.find(x => x.kind === 'meeting' && x.id === id);
+  const byCreated = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
+  const subjectsOf = id => meetingItems.filter(x => x.kind === 'subject' && x.meetingId === id && !x.clearedAt).sort(byCreated);
+  function meetingDay(iso) {
+    return iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + formatDate(iso) : '';
+  }
+  // the next date after `iso`; monthly keeps to the chosen day (the 31st goes to the 28th in February, then back to the 31st)
+  function stepMeetingDate(iso, repeat, day) {
+    if (repeat === 'weekly') return nextDueDate(iso, 'weekly');
+    if (repeat === 'fortnightly') return nextDueDate(nextDueDate(iso, 'weekly'), 'weekly');
+    if (repeat !== 'monthly') return '';
+    const p = iso.split('-').map(Number);
+    const last = new Date(p[0], p[1] + 1, 0).getDate();
+    return toISODate(new Date(p[0], p[1], Math.min(day || p[2], last)).getTime());
+  }
+  function followingMeetingDate(m) {
+    if (!m.repeat || !m.date) return '';
+    let next = stepMeetingDate(m.date, m.repeat, m.day);
+    const today = todayDateString();
+    while (next && next < today) next = stepMeetingDate(next, m.repeat, m.day);
+    return next;
+  }
+
+  function meetingButton(label, cls, title, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'subject-btn ' + (cls || '');
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function renderMeetingList() {
+    const box = document.getElementById('meetingList');
+    box.textContent = '';
+    meetingItems.filter(x => x.kind === 'meeting')
+      .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.title.localeCompare(b.title))
+      .forEach(m => {
+        const n = subjectsOf(m.id).filter(s => !s.raised).length;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'meeting-item' + (m.id === openMeetingId ? ' on' : '');
+        if (m.id === openMeetingId) b.setAttribute('aria-current', 'true');
+        const t = document.createElement('span');
+        t.className = 'meeting-item-title';
+        t.textContent = m.title;
+        const s = document.createElement('span');
+        s.className = 'meeting-item-meta';
+        s.textContent = (m.date ? (m.date === todayDateString() ? 'Today' : meetingDay(m.date)) : 'No date') + ' · ' + (n ? n + ' to bring up' : 'nothing to bring up');
+        b.append(t, s);
+        b.addEventListener('click', () => showMeeting(m.id));
+        box.appendChild(b);
+      });
+  }
+
+  function renderSubject(s) {
+    const row = document.createElement('div');
+    row.className = 'subject-row' + (s.raised ? ' raised' : '');
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.checked = !!s.raised;
+    tick.setAttribute('aria-label', 'Brought up: ' + s.text);
+    tick.addEventListener('change', () => changeMeetingItem(s.id, { raised: tick.checked, raisedAt: tick.checked ? Date.now() : null }));
+    row.appendChild(tick);
+
+    if (editingSubjectId === s.id) {
+      const box = document.createElement('input');
+      box.type = 'text';
+      box.className = 'subject-edit';
+      box.maxLength = 280;
+      box.lang = 'en-GB';
+      box.spellcheck = true;
+      box.value = s.text;
+      box.setAttribute('aria-label', 'Edit subject');
+      const finish = keep => {
+        if (editingSubjectId !== s.id) return;
+        editingSubjectId = null;
+        const v = box.value.trim();
+        if (keep && v && v !== s.text) changeMeetingItem(s.id, { text: v });
+        else renderMeetings();
+      };
+      box.addEventListener('blur', () => finish(true));
+      box.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+      });
+      row.appendChild(box);
+      return row;
+    }
+
+    const text = document.createElement('button');
+    text.type = 'button';
+    text.className = 'subject-text';
+    text.textContent = s.text;
+    text.title = 'Click to edit';
+    text.addEventListener('click', () => {
+      editingSubjectId = s.id;
+      renderMeetings();
+      const box = document.querySelector('.subject-edit');
+      if (box) box.focus();
+    });
+    row.appendChild(text);
+
+    const task = s.taskId && todos.find(t => t.id === s.taskId);
+    row.appendChild(task
+      ? meetingButton(task.done ? '✓ Task done' : 'Open task', 'has-task', 'Open the task made from this subject', () => { closeMeetings(); openTaskById(task.id); })
+      : meetingButton('→ Task', '', 'Add this subject to your To-do list', () => subjectToTask(s)));
+    row.appendChild(meetingButton('✕', 'subject-x', 'Delete this subject', () => deleteSubject(s)));
+    return row;
+  }
+
+  // A redraw while the mouse button is down would replace the button being pressed and lose the click (e.g. editing one
+  // subject, then ticking another), so it waits until the click is over.
+  let meetingsPressed = false, meetingsRedraw = false;
+  meetingsWindow.addEventListener('pointerdown', () => { meetingsPressed = true; }, true);
+  const meetingsReleased = () => { meetingsPressed = false; if (meetingsRedraw) renderMeetings(); };
+  meetingsWindow.addEventListener('click', () => { meetingsPressed = false; }, true); // the click has landed: its own redraw can go ahead
+  ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => setTimeout(meetingsReleased, 0), true));
+
+  function renderMeetings() {
+    if (!meetingsOverlay.classList.contains('open')) return;
+    if (meetingsPressed) { meetingsRedraw = true; return; }
+    meetingsRedraw = false;
+    if (openMeetingId && !meetingById(openMeetingId)) openMeetingId = null; // deleted on another device
+    renderMeetingList();
+    const m = meetingById(openMeetingId);
+    meetingsWindow.classList.toggle('showing-meeting', !!m);
+    document.getElementById('meetingDetail').hidden = !m;
+    const none = document.getElementById('meetingNone');
+    none.hidden = !!m;
+    none.textContent = meetingItems.some(x => x.kind === 'meeting')
+      ? 'Choose a meeting to see what you want to bring up.'
+      : 'No meetings yet. Type a title and press Add, then list what you want to bring up.';
+    if (!m) return;
+
+    // leave alone whatever is being typed in
+    if (document.activeElement !== meetingTitle) meetingTitle.value = m.title;
+    if (document.activeElement !== meetingDate) meetingDate.value = m.date || '';
+    meetingRepeat.value = m.repeat || '';
+
+    const subjects = subjectsOf(m.id);
+    if (!(editingSubjectId && document.activeElement && document.activeElement.classList.contains('subject-edit'))) {
+      const box = document.getElementById('subjectList');
+      box.textContent = '';
+      if (!subjects.length) {
+        const p = document.createElement('p');
+        p.className = 'meeting-hint';
+        p.textContent = 'Nothing to bring up yet.';
+        box.appendChild(p);
+      }
+      subjects.forEach(s => box.appendChild(renderSubject(s)));
+    }
+
+    const raised = subjects.filter(s => s.raised).length;
+    const next = followingMeetingDate(m);
+    const nextBtn = document.getElementById('meetingNext');
+    nextBtn.textContent = m.repeat ? 'Ready for next meeting' : 'Clear ticked subjects';
+    nextBtn.hidden = !raised && !next;
+    document.getElementById('meetingNextHint').textContent = nextBtn.hidden ? ''
+      : 'Clears the ticked subjects and keeps the rest' + (next ? ', then moves the date to ' + meetingDay(next) : '') + '.';
+
+    const past = meetingItems.filter(x => x.kind === 'subject' && x.meetingId === m.id && x.clearedAt).sort((a, b) => b.clearedAt - a.clearedAt || byCreated(a, b));
+    document.getElementById('meetingPast').hidden = !past.length;
+    document.getElementById('meetingPastSummary').textContent = 'Already brought up (' + past.length + ')';
+    const pastList = document.getElementById('meetingPastList');
+    pastList.textContent = '';
+    past.forEach(s => {
+      const row = document.createElement('div');
+      row.className = 'subject-row past';
+      const t = document.createElement('span');
+      t.className = 'subject-text';
+      t.textContent = s.text;
+      const d = document.createElement('span');
+      d.className = 'subject-date';
+      d.textContent = formatDate(s.meetingDate || s.raisedAt || s.clearedAt);
+      row.append(d, t,
+        meetingButton('Bring back', '', 'Put this back on the list for the next meeting', () => changeMeetingItem(s.id, { clearedAt: null, raised: false, raisedAt: null })),
+        meetingButton('✕', 'subject-x', 'Delete this subject', () => deleteSubject(s)));
+      pastList.appendChild(row);
+    });
+  }
+
+  function showMeeting(id) {
+    openMeetingId = id;
+    editingSubjectId = null;
+    subjectNew.value = '';
+    document.getElementById('meetingPast').open = false;
+    renderMeetings();
+  }
+
+  async function openMeetings() {
+    try { meetingItems = await readMeetings(); }
+    catch (e) { showToast('Your meetings couldn\'t be opened. Please try again.'); return; }
+    meetingsOverlay.classList.add('open');
+    // on a phone the list comes first; on a wider screen go straight to the last one looked at, or the next one due
+    if (window.matchMedia('(max-width: 640px)').matches) openMeetingId = null;
+    else if (!meetingById(openMeetingId)) {
+      const first = meetingItems.filter(x => x.kind === 'meeting').sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.title.localeCompare(b.title))[0];
+      openMeetingId = first ? first.id : null;
+    }
+    renderMeetings();
+    // not after a tap: it would bring up the on-screen keyboard
+    if (lastPointerType === 'mouse') (openMeetingId ? subjectNew : document.getElementById('meetingNewTitle')).focus({ preventScroll: true });
+  }
+  function closeMeetings() {
+    if (document.activeElement && meetingsOverlay.contains(document.activeElement)) document.activeElement.blur(); // saves what is being edited
+    meetingsOverlay.classList.remove('open');
+  }
+
+  function deleteSubject(s) {
+    changeMeetings(list => list.filter(x => x.id !== s.id)).then(ok => ok &&
+      showToast('Subject deleted.', () => changeMeetings(list => { if (!list.some(x => x.id === s.id)) list.push(Object.assign({}, s, { updatedAt: Date.now() })); })));
+  }
+
+  // add the subject to the To-do list as a task, with a note saying which meeting it came from
+  function subjectToTask(s) {
+    if (s.taskId && todos.some(t => t.id === s.taskId)) return;
+    const m = meetingById(s.meetingId);
+    const now = Date.now();
+    const task = { id: uid(), text: s.text, summary: '', remindAt: null, done: false, createdAt: now, priority: 'medium', dueDate: '', category: '',
+      assignedTo: '', assignees: [], assignedBy: '', repeat: '', starred: false,
+      subtasks: [{ id: uid(), text: 'From meeting: ' + (m ? m.title : '') + (m && m.date ? ' (' + meetingDay(m.date) + ')' : ''), done: false, type: 'note', createdAt: now, dueDate: null }] };
+    todos.push(task);
+    s.taskId = task.id; // straight away, so a double click can't add it twice
+    render();
+    save();
+    changeMeetingItem(s.id, { taskId: task.id });
+    showToast('Added to your To-do list.', () => { closeMeetings(); openTaskById(task.id); }, 'Open');
+  }
+
+  if (meetingsOn) {
+    const btn = document.getElementById('meetingsBtn');
+    btn.hidden = false;
+    btn.addEventListener('click', openMeetings);
+    document.getElementById('closeMeetingsBtn').addEventListener('click', () => { closeMeetings(); btn.focus(); });
+    meetingsOverlay.addEventListener('click', e => { if (e.target === meetingsOverlay) closeMeetings(); });
+    document.getElementById('meetingBack').addEventListener('click', () => showMeeting(null));
+
+    document.getElementById('meetingAddForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const box = document.getElementById('meetingNewTitle');
+      const title = box.value.trim();
+      if (!title) { box.focus(); return; }
+      const now = Date.now();
+      const m = { id: uid(), kind: 'meeting', title, repeat: 'weekly', date: '', day: null, createdAt: now, updatedAt: now };
+      box.value = '';
+      changeMeetings(list => { list.push(m); }).then(() => { if (meetingById(m.id)) { showMeeting(m.id); subjectNew.focus(); } });
+    });
+    document.getElementById('subjectAddForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const text = subjectNew.value.trim();
+      const meetingId = openMeetingId;
+      subjectNew.focus();
+      if (!text || !meetingId) return;
+      subjectNew.value = '';
+      const now = Date.now();
+      changeMeetings(list => { list.push({ id: uid(), kind: 'subject', meetingId, text, raised: false, createdAt: now, updatedAt: now }); }).then(ok => { if (!ok && !subjectNew.value) subjectNew.value = text; });
+    });
+
+    meetingTitle.addEventListener('change', () => {
+      const v = meetingTitle.value.trim();
+      const m = meetingById(openMeetingId);
+      if (!m) return;
+      if (v) changeMeetingItem(m.id, { title: v });
+      else meetingTitle.value = m.title;
+    });
+    meetingTitle.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); meetingTitle.blur(); } });
+    whenDatePicked(meetingDate, v => { if (openMeetingId) changeMeetingItem(openMeetingId, { date: v || '', day: v ? Number(v.slice(8)) : null }); });
+    meetingRepeat.addEventListener('change', () => { if (openMeetingId) changeMeetingItem(openMeetingId, { repeat: meetingRepeat.value }); });
+
+    document.getElementById('meetingNext').addEventListener('click', () => {
+      const m = meetingById(openMeetingId);
+      if (!m) return;
+      const next = followingMeetingDate(m);
+      const before = { date: m.date, day: m.day };
+      const now = Date.now();
+      let cleared = [];
+      changeMeetings(list => {
+        list.forEach(x => {
+          if (x.kind === 'subject' && x.meetingId === m.id && x.raised && !x.clearedAt) {
+            Object.assign(x, { clearedAt: now, meetingDate: before.date || '', updatedAt: now });
+            cleared.push(x.id);
+          } else if (x.id === m.id && next) Object.assign(x, { date: next, updatedAt: now });
+        });
+      }).then(ok => ok && showToast((cleared.length ? cleared.length + ' subject' + (cleared.length === 1 ? '' : 's') + ' cleared.' : 'Nothing was ticked, so everything stays on.') +
+        (next ? ' Next meeting: ' + meetingDay(next) + '.' : ''), () => changeMeetings(list => {
+        list.forEach(x => {
+          if (cleared.includes(x.id)) Object.assign(x, { clearedAt: null, updatedAt: Date.now() });
+          else if (x.id === m.id && next) Object.assign(x, before, { updatedAt: Date.now() });
+        });
+      })));
+    });
+
+    document.getElementById('meetingDelete').addEventListener('click', async () => {
+      const m = meetingById(openMeetingId);
+      if (!m) return;
+      if (!(await askConfirm('Delete "' + m.title + '" and all its subjects? This can\'t be undone. Tasks made from them stay on your To-do list.', 'Delete meeting'))) return;
+      openMeetingId = null;
+      changeMeetings(list => list.filter(x => x.id !== m.id && x.meetingId !== m.id)).then(ok => ok && showToast('Meeting deleted.'));
+    });
+
+    // changes from another device
+    window.addEventListener('todo-remote-update', () => {
+      meetingsChain = meetingsChain.then(async () => { meetingItems = await readMeetings(); renderMeetings(); }).catch(() => { /* keep what is on screen */ });
+    });
+  }
+
   const overlayClosers = [
     ['messagesOverlay', 'closeMessagesBtn'],
+    ['meetingsOverlay', 'closeMeetingsBtn'],
     ['notepadOverlay', 'closeNotepadBtn'],
     ['newTaskOverlay', 'newTaskWindowClose'],
     ['settingsOverlay', 'closeSettingsBtn'],
